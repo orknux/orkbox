@@ -208,7 +208,16 @@ runtime on the host:
 
 1. Install Sysbox on a Linux host running Docker as root (not rootless Docker,
    Docker Desktop or Podman). The installer restarts Docker.
-2. Point orkbox at it:
+2. Load the `br_netfilter` kernel module on the host, now and at every boot -
+   the engine inside a session needs it for its bridge networks and cannot
+   load a module itself:
+
+   ```sh
+   sudo modprobe br_netfilter
+   echo br_netfilter | sudo tee /etc/modules-load.d/orkbox-br_netfilter.conf
+   ```
+
+3. Point orkbox at it:
 
    ```sh
    ORKBOX_DOCKER_RUNTIME=sysbox-runc
@@ -223,6 +232,24 @@ and Testcontainers looks for it once, so a command run straight after creating
 a session waits for it: `wait-for-docker && ./mvnw verify`. Each session has an
 empty image store; a pull-through registry mirror on the host saves pulling the
 same images again.
+
+The engine inside gives its networks addresses from `172.17.0.0/16` up, as
+Docker does, so a service your network keeps in those ranges cannot be reached
+from a session. Move them with flags for the inner engine, which
+`ORKBOX_DOCKERD_ARGS` passes on - set for every session through
+`ORKBOX_SESSION_ENV`:
+
+```sh
+ORKBOX_DOCKERD_ARGS=--bip=10.250.0.1/24 --default-address-pool=base=10.251.0.0/16,size=24
+```
+
+Behind a TLS-inspecting proxy, build the image yourself with your CA: every
+`*.crt` (PEM) in the directory handed over as the `certs` build context is
+trusted by the system, by Java and by the engine's pulls.
+
+```sh
+docker build --build-context certs=./my-certs -t my/orkbox-toolchain-docker images/toolchain-docker
+```
 
 On a host without Sysbox the image still makes a working session; only
 `docker` inside it fails, and `/var/log/dockerd.log` says why.

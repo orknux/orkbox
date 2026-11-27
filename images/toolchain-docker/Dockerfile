@@ -14,11 +14,30 @@
 # nor pull the engine.
 #
 #   docker build -t orknux/orkbox-toolchain-docker:latest images/toolchain-docker
+#
+# Behind a TLS-inspecting proxy, hand the build a directory of PEM *.crt files
+# and they are trusted by the system, by Java and by the engine's pulls:
+#
+#   docker build --build-context certs=./my-certs -t my/toolchain-docker images/toolchain-docker
 
 ARG BASE_IMAGE=orknux/orkbox-toolchain:latest
+
+# Empty unless --build-context certs=<dir> replaces it.
+FROM scratch AS certs
+
 FROM ${BASE_IMAGE}
 
 ARG DEBIAN_FRONTEND=noninteractive
+
+# First, so that what follows can already download through the proxy.
+COPY --from=certs / /usr/local/share/ca-certificates/extra/
+RUN set -e; update-ca-certificates; \
+    for crt in /usr/local/share/ca-certificates/extra/*.crt; do \
+        [ -f "$crt" ] || continue; \
+        keytool -importcert -noprompt -cacerts -storepass changeit \
+            -alias "extra-$(basename "$crt" .crt)" -file "$crt"; \
+    done
+
 RUN install -m 0755 -d /etc/apt/keyrings \
     && curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc \
     && echo "deb [signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
