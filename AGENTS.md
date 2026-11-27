@@ -17,7 +17,7 @@ talks to no LLM provider — don't add model clients, prompts or agent logic.
 |---|---|
 | `orkbox-core` | Library: `Orkbox` facade, `Config`, `model/` (API request/response types), `session/` (sessions, executions, files, event log), `runtime/` (`docker` and `local` runtimes). |
 | `orkbox-server` | Ktor (CIO) HTTP server: `Routes.kt`, `Http.kt`, `Main.kt`, `OpenApi.kt`, the hand-written `src/main/resources/openapi.yaml`, and `ui.html`, the built-in UI page served at `/` and `/ui`. |
-| `.github/workflows` | `ci.yaml` — runs `./mvnw verify` on PRs and pushes to main; uploads the shaded `orkbox.jar` on main. |
+| `.github/workflows` | `ci.yaml` — runs `./mvnw verify` on PRs and pushes to main; uploads the shaded `orkbox.jar` on main. `images.yaml` — publishes both session images to Docker Hub when `images/` changes. |
 | `images/toolchain` | Dockerfile for `orknux/orkbox-toolchain`, the default session image. |
 | `images/toolchain-docker` | Dockerfile for `orknux/orkbox-toolchain-docker`: the toolchain plus a Docker engine, for sessions on a Sysbox host. |
 | `deploy/ansible` | The `orkbox` Ansible role and playbooks: install as a systemd service on Debian/Ubuntu, and remove. A new `ORKBOX_*` setting needs nothing there - `orkbox_settings` passes any of them through. |
@@ -52,6 +52,12 @@ one must land through a merged PR before it runs on that PR.
 
 Pushes to main additionally upload the shaded `orkbox-server/target/orkbox.jar`
 as a workflow artifact.
+
+`images.yaml` publishes `orkbox-toolchain` and `orkbox-toolchain-docker` to
+Docker Hub (`latest` and `sha-<commit>`) on a push to main that touches
+`images/`, or when run by hand. The docker variant is built on the toolchain
+image that same run pushed. It needs the `DOCKERHUB_USERNAME` variable and the
+`DOCKERHUB_TOKEN` secret, and is skipped without the variable.
 
 ## Rules
 
