@@ -1,0 +1,14 @@
+#!/bin/sh
+# Waits until the engine answers, for a command that may run before it has
+# finished starting: `wait-for-docker && ./mvnw verify`. Testcontainers looks
+# for Docker once and gives up.
+timeout="${1:-30}"
+i=0
+until docker info >/dev/null 2>&1; do
+    i=$((i + 1))
+    if [ "$i" -gt $((timeout * 5)) ]; then
+        echo "Docker did not start within ${timeout}s; see /var/log/dockerd.log" >&2
+        exit 1
+    fi
+    sleep 0.2
+done

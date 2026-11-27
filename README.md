@@ -95,6 +95,7 @@ All of the above are free and open source. The conclusion:
 | `orkbox-core` | Sessions, executions, files, logs and the `docker` / `local` runtimes. Kotlin coroutines, kotlinx.serialization and slf4j-api only. |
 | `orkbox-server` | The HTTP Session API on Ktor (CIO), packaged as a runnable jar or a GraalVM native image. |
 | `images/toolchain` | `orknux/orkbox-toolchain`, the default container image. |
+| `images/toolchain-docker` | `orknux/orkbox-toolchain-docker`, the same with a Docker engine inside, for sessions that run containers. |
 
 Containers are driven through the `docker` CLI rather than the Engine API.
 That gives one code path for Docker Desktop on Windows (named pipe), Docker
@@ -195,6 +196,36 @@ Environment variables (or system properties: `ORKBOX_MAX_SESSIONS` ->
 
 Sessions live in memory: restarting the service stops them all (and, with the
 default cleanup, removes their containers).
+
+## Docker inside a session
+
+Tests that start containers of their own - Testcontainers, `docker build`,
+`docker compose` - need a Docker engine inside the session.
+`orknux/orkbox-toolchain-docker` is the toolchain image with one, started
+beside the session's command. Running it without `--privileged`, which would
+hand a session the host, takes the [Sysbox](https://github.com/nestybox/sysbox)
+runtime on the host:
+
+1. Install Sysbox on a Linux host running Docker as root (not rootless Docker,
+   Docker Desktop or Podman). The installer restarts Docker.
+2. Point orkbox at it:
+
+   ```sh
+   ORKBOX_DOCKER_RUNTIME=sysbox-runc
+   ORKBOX_DOCKER_DEFAULT_IMAGE=orknux/orkbox-toolchain-docker:latest   # or name it per session
+   ORKBOX_DOCKER_DEFAULT_MEMORY_MB=6144
+   ```
+
+Every container a session starts lives inside the session's cgroup, so its
+memory, CPU and process limits cover them too; raise the memory default to
+hold the build and its containers. The engine takes a second or two to start,
+and Testcontainers looks for it once, so a command run straight after creating
+a session waits for it: `wait-for-docker && ./mvnw verify`. Each session has an
+empty image store; a pull-through registry mirror on the host saves pulling the
+same images again.
+
+On a host without Sysbox the image still makes a working session; only
+`docker` inside it fails, and `/var/log/dockerd.log` says why.
 
 ## Embedding
 
