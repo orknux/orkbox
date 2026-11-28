@@ -135,6 +135,7 @@ class DockerRuntime(private val config: DockerConfig) : Runtime {
         diskLimitEnforced = config.diskLimit,
         networkModes = listOf("full", "none"),
         caches = CACHES.keys.toList(),
+        containerRuntime = config.containerRuntime,
     )
 }
 

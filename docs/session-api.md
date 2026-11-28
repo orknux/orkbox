@@ -73,6 +73,13 @@ What a server is: the version, the enabled runtimes and each one's
 configuration (`RuntimeInfo`), the default TTL, idle timeout and the maximum
 number of active sessions.
 
+A runtime's configuration includes its images (the allowlist and the
+default), its default and maximum `Resources`, whether a disk limit is
+enforced, and for `docker` the OCI runtime sessions are started with
+(`containerRuntime`, null for the engine's default). `sysbox-runc` there means
+a session can run a Docker engine of its own, given an image that has one such
+as `orknux/orkbox-toolchain-docker`.
+
 ### `GET /v1/system` — server and host overview
 
 `Info` plus everything the UI's overview tab shows:

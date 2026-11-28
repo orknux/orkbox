@@ -200,3 +200,16 @@ class SessionEnvConfigTest {
         assertEquals(mapOf("A" to "1", "B" to "2"), config.sessionEnv)
     }
 }
+
+class RuntimeInfoTest {
+    @Test
+    fun `the docker runtime reports the OCI runtime its sessions start with`() {
+        val config = io.mszymanski.orknux.orkbox.Config.load { if (it == "ORKBOX_DOCKER_RUNTIME") "sysbox-runc" else null }
+        assertEquals("sysbox-runc", DockerRuntime(config.docker).info(null).containerRuntime)
+    }
+
+    @Test
+    fun `no configured OCI runtime is reported as the engine's default`() {
+        assertEquals(null, DockerRuntime(io.mszymanski.orknux.orkbox.DockerConfig()).info(null).containerRuntime)
+    }
+}

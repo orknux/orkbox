@@ -212,6 +212,13 @@ data class RuntimeInfo(
     val diskLimitEnforced: Boolean? = null,
     val networkModes: List<String>,
     val caches: List<String>,
+    /**
+     * The OCI runtime sessions are started with (`docker run --runtime`), when
+     * one is configured: `sysbox-runc` is what lets a session run a Docker
+     * engine of its own, `runsc` and `kata-runtime` isolate harder. Null means
+     * the engine's default, or a runtime with no containers at all.
+     */
+    val containerRuntime: String? = null,
 )
 
 @Serializable

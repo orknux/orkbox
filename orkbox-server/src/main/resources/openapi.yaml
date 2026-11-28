@@ -929,6 +929,7 @@ components:
         diskLimitEnforced: { type: [boolean, 'null'] }
         networkModes: { type: array, items: { type: string } }
         caches: { type: array, items: { type: string } }
+        containerRuntime: { type: [string, 'null'], description: 'The OCI runtime sessions are started with when one is configured (`ORKBOX_DOCKER_RUNTIME`), e.g. `sysbox-runc`, which lets a session run a Docker engine of its own; null for the engine''s default.' }
 
     AuthInfo:
       type: object
