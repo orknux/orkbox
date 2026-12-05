@@ -2,8 +2,8 @@ name: Images
 
 # Publishes the session images to Docker Hub whenever their Dockerfiles change,
 # so that what is pulled is what is in git. The toolchain image is pushed
-# first and the docker variant is built on that exact push, never on whatever
-# `latest` happened to be.
+# first and the docker and playwright variants are built on that exact push,
+# never on whatever `latest` happened to be.
 #
 # Needs the variable DOCKERHUB_USERNAME and the secret DOCKERHUB_TOKEN (read,
 # write); without either, nothing is pushed and the run says why rather than
@@ -28,6 +28,7 @@ jobs:
     env:
       TOOLCHAIN: ${{ vars.DOCKERHUB_USERNAME }}/orkbox-toolchain
       TOOLCHAIN_DOCKER: ${{ vars.DOCKERHUB_USERNAME }}/orkbox-toolchain-docker
+      PLAYWRIGHT: ${{ vars.DOCKERHUB_USERNAME }}/orkbox-playwright
       SHA_TAG: sha-${{ github.sha }}
       HAS_TOKEN: ${{ secrets.DOCKERHUB_TOKEN != '' }}
     steps:
@@ -71,3 +72,16 @@ jobs:
             ${{ env.TOOLCHAIN_DOCKER }}:${{ env.SHA_TAG }}
           cache-from: type=gha,scope=toolchain-docker
           cache-to: type=gha,mode=max,scope=toolchain-docker
+
+      - name: orkbox-playwright
+        uses: docker/build-push-action@v6
+        if: env.HAS_TOKEN == 'true'
+        with:
+          context: images/playwright
+          build-args: BASE_IMAGE=${{ env.TOOLCHAIN }}:${{ env.SHA_TAG }}
+          push: true
+          tags: |
+            ${{ env.PLAYWRIGHT }}:latest
+            ${{ env.PLAYWRIGHT }}:${{ env.SHA_TAG }}
+          cache-from: type=gha,scope=playwright
+          cache-to: type=gha,mode=max,scope=playwright
