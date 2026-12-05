@@ -260,6 +260,34 @@ abstract class SessionContract {
         assertEquals("TERM", execution.signal?.name)
     }
 
+    /**
+     * A stopped command does not go on to its next one: the shell is stopped
+     * with the command it is waiting on, not after it. Signalling the command
+     * first left the shell a moment to run what came next - `; echo b > marker`
+     * ran, in a sequence somebody had just pressed Stop on.
+     */
+    @Test
+    fun `a signalled command's shell does not go on to its next command`() = runBlocking {
+        if (isLocalWindows()) return@runBlocking // cmd.exe has no signals: TERM is taking the tree down, covered above.
+        val execution = orkbox.sessions.execute(session, ExecuteRequest(command = "echo a; sleep 30; echo b > signalled.marker"))
+        delay(1000)
+        assertTrue(execution.isRunning)
+        orkbox.sessions.signal(session, execution, Signal.TERM)
+        assertTrue(orkbox.sessions.await(session, execution, 30))
+        assertEquals(ExecutionStatus.KILLED, execution.status)
+        delay(1500)
+        assertEquals("file_not_found", assertFailsWith<ApiException> { orkbox.files.read(session, "signalled.marker", null, null) }.code)
+    }
+
+    @Test
+    fun `a timed-out command's shell does not go on to its next command`() = runBlocking {
+        if (isLocalWindows()) return@runBlocking
+        val execution = run(ExecuteRequest(command = "echo a; sleep 30; echo b > timed-out.marker", timeoutSeconds = 1))
+        assertEquals(ExecutionStatus.TIMED_OUT, execution.status)
+        delay(1500)
+        assertEquals("file_not_found", assertFailsWith<ApiException> { orkbox.files.read(session, "timed-out.marker", null, null) }.code)
+    }
+
     @Test
     fun `interactive stdin is fed through the API`() = runBlocking {
         val execution = orkbox.sessions.execute(session, ExecuteRequest(command = catCommand, interactive = true))

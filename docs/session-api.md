@@ -344,9 +344,12 @@ reads it sees end of input instead of hanging.
 The shell a `command` runs in depends on the runtime and is reported by
 `/v1/info`: in containers `bash -c` (falling back to `sh -c`); on a local
 Linux/macOS host `/bin/sh -lc`; on a local Windows host `cmd.exe /d /s /c`.
-The local shell can be changed through configuration. In containers every
-command runs in its own process group, so signals and timeouts reach its
-children too; locally the process tree is signalled.
+The local shell can be changed through configuration. In containers, and
+locally on a host with `setsid` (Linux), every command runs in its own
+process group, which signals and timeouts reach as one - the shell and every
+command it started - so a stopped `cmd1; cmd2` never starts `cmd2`. On a local
+host without `setsid` (macOS) the process tree is signalled shell first, in one
+`kill`; on Windows, which has no signals, TERM and KILL both end the tree.
 
 Executions in one session may run concurrently.
 
