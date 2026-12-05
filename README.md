@@ -96,6 +96,7 @@ All of the above are free and open source. The conclusion:
 | `orkbox-server` | The HTTP Session API on Ktor (CIO), packaged as a runnable jar or a GraalVM native image. |
 | `images/toolchain` | `orknux/orkbox-toolchain`, the default container image. |
 | `images/toolchain-docker` | `orknux/orkbox-toolchain-docker`, the same with a Docker engine inside, for sessions that run containers. |
+| `images/playwright` | `orknux/orkbox-playwright`, the toolchain with Playwright and Chromium, for sessions that drive a browser. |
 
 Containers are driven through the `docker` CLI rather than the Engine API.
 That gives one code path for Docker Desktop on Windows (named pipe), Docker
@@ -253,6 +254,63 @@ docker build --build-context certs=./my-certs -t my/orkbox-toolchain-docker imag
 
 On a host without Sysbox the image still makes a working session; only
 `docker` inside it fails, and `/var/log/dockerd.log` says why.
+
+## A browser in a session
+
+`orknux/orkbox-playwright` is the toolchain image with
+[Playwright](https://playwright.dev) 1.65.2 for Node and for Python and a
+headless Chromium both share, plus fonts for CJK and emoji so screenshots of
+real pages show text. A session asks for it by name, and the name has to be
+allowed by `ORKBOX_DOCKER_IMAGES` (unless that is `*`, the default):
+
+```sh
+ORKBOX_DOCKER_IMAGES=orknux/orkbox-toolchain:latest,orknux/orkbox-playwright:latest
+```
+
+```json
+{ "image": "orknux/orkbox-playwright:latest" }
+```
+
+Or make it the default with `ORKBOX_DOCKER_DEFAULT_IMAGE`. Chromium lives in
+`/ms-playwright` (`PLAYWRIGHT_BROWSERS_PATH`), so it is found whatever user or
+`HOME` a command runs with. Commands run as root, where Chromium's own sandbox
+cannot start; Playwright launches without it (`chromiumSandbox: false`, i.e.
+`--no-sandbox`) unless asked, so a plain `launch()` works and asking for the
+sandbox fails. The container is the sandbox.
+
+Node - `playwright` is installed globally and `NODE_PATH` points at it, so a
+CommonJS script needs no `npm install` (an ES module or a project of its own
+installs `playwright@1.65.2` and uses the same browser):
+
+```js
+// shot.js - node shot.js
+const { chromium } = require('playwright');
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  await page.goto('https://playwright.dev');
+  await page.screenshot({ path: 'page.png', fullPage: true });
+  await browser.close();
+})();
+```
+
+Python:
+
+```python
+# shot.py - python shot.py
+from playwright.sync_api import sync_playwright
+
+with sync_playwright() as p:
+    browser = p.chromium.launch()
+    page = browser.new_page()
+    page.goto("https://playwright.dev")
+    page.screenshot(path="page.png", full_page=True)
+    browser.close()
+```
+
+`npx playwright` and `python -m playwright` are both there for the rest
+(`codegen` needs a display and does not work here). The image is about
+4.4 GB unpacked, 2 GB more than the toolchain.
 
 ## Embedding
 
