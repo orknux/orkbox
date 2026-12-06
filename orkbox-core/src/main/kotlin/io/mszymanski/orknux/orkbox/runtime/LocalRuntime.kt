@@ -113,19 +113,46 @@ class LocalSandbox(
         val argv = spec.argv ?: (shell + spec.command!!)
         val cwd = resolve(spec.cwd)
         if (!cwd.isDirectory()) throw ApiException.notDirectory(spec.cwd.ifEmpty { "." })
-        val process = Processes.start(Processes.builder(argv, cwd.toFile(), env + spec.env))
-        SandboxProcess(process) { signal -> signal(process, signal) }
+        // Its own process group where the host can make one, so a signal reaches the shell and all it started at once.
+        val grouped = SETSID != null
+        val started = if (grouped) listOf(SETSID!!) + argv else argv
+        val process = Processes.start(Processes.builder(started, cwd.toFile(), env + spec.env))
+        SandboxProcess(process) { signal -> signal(process, signal, grouped) }
     }
 
-    private suspend fun signal(process: Process, signal: Signal) = withContext(Dispatchers.IO) {
+    /**
+     * Signals a command and everything it started, so that its shell cannot
+     * go on to the next command of a sequence.
+     *
+     * Signalling the children first and the shell after, one `kill` each, let
+     * the shell see its child die and start what came next before its own
+     * signal arrived: `sleep 30; echo b > marker` wrote the marker after a
+     * Stop. In its own process group (setsid, on Linux), the group is
+     * signalled as one - the shell, its children and anything started after
+     * the signal was decided on. Without one (macOS has no setsid), the shell
+     * first and then the rest, in one `kill`. Windows has no signals: TERM and
+     * KILL both take the tree down, the shell first for the same reason.
+     */
+    private suspend fun signal(process: Process, signal: Signal, grouped: Boolean) = withContext(Dispatchers.IO) {
         val handle = process.toHandle()
-        val tree = handle.descendants().toList().reversed() + handle
-        if (!LocalConfig.isWindows && signal != Signal.KILL) {
-            // Interrupts and hangups need a real signal; the JDK only sends TERM and KILL.
-            tree.forEach { p -> runCatching { Processes.run(listOf("kill", "-s", signal.name, p.pid().toString())) } }
-        } else {
-            tree.forEach { p -> if (signal == Signal.KILL) p.destroyForcibly() else p.destroy() }
+        if (LocalConfig.isWindows) {
+            (listOf(handle) + handle.descendants().toList()).forEach { p -> if (signal == Signal.KILL) p.destroyForcibly() else p.destroy() }
+            return@withContext
         }
+        if (grouped) {
+            val sent = runCatching { Processes.run(listOf("kill", "-s", signal.name, "--", "-${handle.pid()}")) }.getOrNull()
+            if (sent?.ok == true) return@withContext
+        }
+        // The shell first, then what it started, top down; one kill, so no command runs between them.
+        val tree = listOf(handle) + handle.descendants().toList()
+        runCatching { Processes.run(listOf("kill", "-s", signal.name, "--") + tree.map { it.pid().toString() }) }
+        if (signal == Signal.KILL) tree.forEach { it.destroyForcibly() }
+    }
+
+    private companion object {
+        /** `setsid`, where this host has one: what puts each command in a process group of its own. */
+        val SETSID: String? =
+            if (LocalConfig.isWindows) null else listOf("/usr/bin/setsid", "/bin/setsid").firstOrNull { Files.isExecutable(Path.of(it)) }
     }
 
     override suspend fun run(argv: List<String>, stdin: ByteArray?): Captured =
